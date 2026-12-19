@@ -1,4 +1,4 @@
-name: Build Chronos Watch 2.0
+name: Build Chronos Watch 3.0
 
 on:
   push:
@@ -13,13 +13,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Unpack v2
+      - name: Unpack v3
         run: |
-          unzip -o chronos_watch_v2_source.zip
+          mkdir -p _unpack
+          unzip -o chronos_watch_v3_source.zip -d _unpack
+          PROJ_DIR=$(dirname "$(find _unpack -name 'build.gradle' | head -n 1)")
+          echo "Found project dir: $PROJ_DIR"
           rm -rf src
-          cp -r chronos_watch_v2/src .
-          cp -f chronos_watch_v2/build.gradle .
-          cp -f chronos_watch_v2/gradle.properties .
+          cp -r "$PROJ_DIR/src" .
+          cp -f "$PROJ_DIR/build.gradle" .
+          cp -f "$PROJ_DIR/gradle.properties" .
+          rm -rf _unpack
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
