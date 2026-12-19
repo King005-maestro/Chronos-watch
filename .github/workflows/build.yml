@@ -24,6 +24,7 @@ jobs:
           cp -f "$PROJ_DIR/build.gradle" .
           cp -f "$PROJ_DIR/gradle.properties" .
           rm -rf _unpack
+          sed -i 's/net.minecraft.entity.mob.WitherEntity/net.minecraft.entity.boss.WitherEntity/g' src/main/java/com/chronos/watch/client/render/AgeOverlayFeatureRenderer.java
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
