@@ -177,4 +177,60 @@ for imp in [
     s = s.replace(imp, "")
 held.write_text(s)
 
-print("Charge-to-aim weapons installed; vanilla Steve bow pose enabled; FOV zoom tied to active weapon use.")
+
+# Visible in-game charge indicator for both energy weapons.
+gauge = base / "mixin/client/ChargeGaugeMixin.java"
+gauge.write_text("""package com.chronos.watch.mixin.client;
+
+import com.chronos.watch.ChronosItems;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.hud.InGameHud;
+import net.minecraft.item.ItemStack;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(InGameHud.class)
+public abstract class ChargeGaugeMixin {
+    @Inject(method = "render", at = @At("TAIL"), require = 0)
+    private void chronos$drawChargeGauge(DrawContext context, float tickDelta, CallbackInfo ci) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || !client.player.isUsingItem()) return;
+        ItemStack active = client.player.getActiveItem();
+        boolean heavy = active.isOf(ChronosItems.HEAVY_PULSATOR);
+        if (!heavy && !active.isOf(ChronosItems.PLASMA_BLASTER)) return;
+
+        int max = heavy ? 36 : 24;
+        int ticks = Math.min(max, client.player.getItemUseTime());
+        float progress = ticks / (float) max;
+        int width = 94, x = context.getScaledWindowWidth() / 2 - width / 2;
+        int y = context.getScaledWindowHeight() / 2 + 25;
+        int fill = Math.round((width - 2) * progress);
+        int color = heavy ? 0xFFFF963D : 0xFF42DFFF;
+
+        context.fill(x, y, x + width, y + 13, 0xCC080D18);
+        context.fill(x + 1, y + 1, x + width - 1, y + 12, 0xFF202B3A);
+        if (fill > 0) {
+            context.fill(x + 2, y + 3, x + 2 + fill, y + 10, color);
+            if (fill > 5) context.fill(x + 2, y + 3, x + 2 + fill, y + 5, 0x99FFFFFF);
+        }
+        String label = (heavy ? "PULSATOR CORE " : "PLASMA CELL ") + Math.round(progress * 100) + "%";
+        context.drawCenteredTextWithShadow(client.textRenderer, label, x + width / 2, y - 10, color);
+        if (progress >= 1.0f) {
+            context.drawCenteredTextWithShadow(client.textRenderer, "CHARGE READY", x + width / 2, y + 16, 0xFF9DFFCE);
+        }
+    }
+}
+""")
+
+# Register the charge HUD mixin in the existing client mixin list.
+mixins = root / "src/main/resources/chronos_watch.mixins.json"
+config = json.loads(mixins.read_text())
+client_mixins = config.setdefault("client", [])
+if "client.ChargeGaugeMixin" not in client_mixins:
+    client_mixins.append("client.ChargeGaugeMixin")
+mixins.write_text(json.dumps(config, indent=2) + "\\n")
+
+print("Charge weapons and visible HUD energy gauge installed.")
