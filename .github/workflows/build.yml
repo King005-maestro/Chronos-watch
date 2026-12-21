@@ -23,6 +23,7 @@ jobs:
           cp -r "$PROJ_DIR/src" .
           cp -f "$PROJ_DIR/build.gradle" .
           cp -f "$PROJ_DIR/gradle.properties" .
+          sed -i 's/^mod_version=.*/mod_version=3.0.1/' gradle.properties
           rm -rf _unpack
           sed -i 's/WatchViewState\.style(tickDelta, player, true)/WatchViewState.style(tickDelta, (net.minecraft.client.network.ClientPlayerEntity) player, true)/g' src/main/java/com/chronos/watch/client/render/WatchWristFeatureRenderer.java
           sed -i 's/\.fireImmune()/\.makeFireImmune()/g' src/main/java/com/chronos/watch/ChronosEntities.java
