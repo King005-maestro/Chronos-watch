@@ -24,6 +24,15 @@ jobs:
           cp -f "$PROJ_DIR/build.gradle" .
           cp -f "$PROJ_DIR/gradle.properties" .
           rm -rf _unpack
+          sed -i 's/WatchViewState\.style(tickDelta, player, true)/WatchViewState.style(tickDelta, (net.minecraft.client.network.ClientPlayerEntity) player, true)/g' src/main/java/com/chronos/watch/client/render/WatchWristFeatureRenderer.java
+          sed -i 's/\.fireImmune()/\.makeFireImmune()/g' src/main/java/com/chronos/watch/ChronosEntities.java
+          python3 -c '
+          p = "src/main/java/com/chronos/watch/astral/AstralHoundEntity.java"
+          s = open(p).read()
+          idx = s.rfind("}")
+          s = s[:idx] + "\n    @Override public net.minecraft.world.EntityView method_48926() { return this.getWorld(); }\n}\n"
+          open(p, "w").write(s)
+          '
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
