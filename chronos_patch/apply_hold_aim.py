@@ -119,7 +119,7 @@ public class HeavyPulsatorItem extends Item {
         world.playSound(null, player.getX(), player.getY(), player.getZ(),
                 net.minecraft.sound.SoundEvents.ENTITY_WARDEN_SONIC_BOOM,
                 SoundCategory.PLAYERS, 0.42f, 0.62f);
-        world.spawnParticles(net.minecraft.particle.ParticleTypes.ELECTRIC_SPARK,
+        ((net.minecraft.server.world.ServerWorld) world).spawnParticles(net.minecraft.particle.ParticleTypes.ELECTRIC_SPARK,
                 muzzle.x, muzzle.y, muzzle.z, 18, 0.12, 0.12, 0.12, 0.1);
         stack.damage(1, player, p -> p.sendToolBreakStatus(player.getActiveHand()));
         player.getItemCooldownManager().set(this, 42);
