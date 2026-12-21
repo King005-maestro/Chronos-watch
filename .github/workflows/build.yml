@@ -27,6 +27,7 @@ jobs:
           sed -i 's/WatchViewState\.style(tickDelta, player, true)/WatchViewState.style(tickDelta, (net.minecraft.client.network.ClientPlayerEntity) player, true)/g' src/main/java/com/chronos/watch/client/render/WatchWristFeatureRenderer.java
           sed -i 's/\.fireImmune()/\.makeFireImmune()/g' src/main/java/com/chronos/watch/ChronosEntities.java
           python3 -c '
+          import re
           p = "src/main/java/com/chronos/watch/astral/AstralHoundEntity.java"
           s = open(p).read()
           idx = s.rfind("}")
@@ -35,7 +36,7 @@ jobs:
 
           p2 = "src/main/java/com/chronos/watch/client/render/ProceduralTextures.java"
           s2 = open(p2).read()
-          s2 = s2.replace("reg(tm, astral(a), () -> makeSurface(128, 0x1E1630 + a * 0x050308, 500L + i, false));", "int idx = i; reg(tm, astral(a), () -> makeSurface(128, 0x1E1630 + a * 0x050308, 500L + idx, false));")
+          s2 = re.sub(r"(\s*)reg\(tm,\s*astral\(a\),\s*\(\)\s*->\s*makeSurface\(128,\s*0x1E1830\s*\+\s*a\s*\*\s*0x050308,\s*500L\s*\+\s*i,\s*false\)\);", r"\1final int idx = i; final var arch = a;\1reg(tm, astral(arch), () -> makeSurface(128, 0x1E1830 + arch * 0x050308, 500L + idx, false));", s2)
           open(p2, "w").write(s2)
           '
 
