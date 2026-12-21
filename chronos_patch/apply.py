@@ -175,3 +175,31 @@ if "AEGIS_SHIELD_READY" not in s:
     s=s.replace(old,new,1)
 p.write_text(s)
 print("Chronos 3.0.2 patch applied")
+
+# Add GeckoLib as the animation runtime for Fabric 1.20.1.
+# This is a real runtime dependency (not a size-padding trick).
+build_file = root / "build.gradle"
+build_text = build_file.read_text()
+gecko_repo = 'maven { url = "https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/" }'
+if "geckolib3/geckolib" not in build_text:
+    if "repositories {" not in build_text:
+        raise SystemExit("Gradle repositories block not found; refusing unsafe dependency patch")
+    build_text = build_text.replace("repositories {", "repositories {\n    " + gecko_repo, 1)
+    dep_marker = 'modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"'
+    if dep_marker not in build_text:
+        raise SystemExit("Fabric API dependency marker not found; refusing unsafe dependency patch")
+    build_text = build_text.replace(
+        dep_marker,
+        dep_marker + '\\n    modImplementation "software.bernie.geckolib:geckolib-fabric-1.20.1:4.4.9"',
+        1
+    )
+    build_file.write_text(build_text)
+
+# Declare GeckoLib so Fabric reports a clear dependency if it is missing.
+mod_json = root / "src/main/resources/fabric.mod.json"
+metadata = json.loads(mod_json.read_text())
+deps = metadata.setdefault("depends", {})
+deps["geckolib"] = ">=4.4.9"
+mod_json.write_text(json.dumps(metadata, indent=2) + "\\n")
+
+print("GeckoLib 4.4.9 dependency and Fabric metadata installed.")
