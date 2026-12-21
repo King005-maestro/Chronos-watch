@@ -24,8 +24,6 @@ jobs:
           cp -f "$PROJ_DIR/build.gradle" .
           cp -f "$PROJ_DIR/gradle.properties" .
           rm -rf _unpack
-          sed -i 's/net.minecraft.entity.mob.WitherEntity/net.minecraft.entity.boss.WitherEntity/g' src/main/java/com/chronos/watch/client/render/AgeOverlayFeatureRenderer.java
-          sed -i 's/EntityType\.Builder\.create(ZombieEntity::new/EntityType.<Entity>Builder.create((type, world) -> new ZombieEntity(world)/g' src/main/java/com/chronos/watch/FutureRobots.java
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
