@@ -23,7 +23,7 @@ jobs:
           cp -r "$PROJ_DIR/src" .
           cp -f "$PROJ_DIR/build.gradle" .
           cp -f "$PROJ_DIR/gradle.properties" .
-          sed -i 's/^mod_version=.*/mod_version=3.0.1/' gradle.properties
+          sed -i 's/^mod_version=.*/mod_version=3.0.2/' gradle.properties
           rm -rf _unpack
           sed -i 's/WatchViewState\.style(tickDelta, player, true)/WatchViewState.style(tickDelta, (net.minecraft.client.network.ClientPlayerEntity) player, true)/g' src/main/java/com/chronos/watch/client/render/WatchWristFeatureRenderer.java
           sed -i 's/\.fireImmune()/\.makeFireImmune()/g' src/main/java/com/chronos/watch/ChronosEntities.java
@@ -40,6 +40,17 @@ jobs:
           s2 = re.sub(r"(\s*)reg\(tm,\s*astral\(a\),\s*\(\)\s*->\s*makeSurface\(128,\s*0x1E1830\s*\+\s*a\s*\*\s*0x050308,\s*500L\s*\+\s*i,\s*false\)\);", r"\1final int idx = i; final var arch = a;\1reg(tm, astral(arch), () -> makeSurface(128, 0x1E1830 + arch * 0x050308, 500L + idx, false));", s2)
           open(p2, "w").write(s2)
           '
+
+      - name: Upload normalized source
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronos-watch-v3.0.2-source
+          path: |
+            src/
+            build.gradle
+            gradle.properties
+            settings.gradle
+          if-no-files-found: error
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
