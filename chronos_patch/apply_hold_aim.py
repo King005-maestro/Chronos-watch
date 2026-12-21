@@ -49,7 +49,7 @@ public class PlasmaBlasterItem extends Item {
         Vec3d look = player.getRotationVec(1.0f);
         Vec3d muzzle = player.getEyePos().add(look.multiply(0.48));
         bolt.setPosition(muzzle.x, muzzle.y, muzzle.z);
-        bolt.setVelocity(look.x, look.y, look.z, 3.0f + 0.45f * power, 0.35f);
+        bolt.setVelocity(player, player.getPitch(), player.getYaw(), 0.0f, 3.0f + 0.45f * power, 0.35f);
         bolt.damage = 5.0f * power;
         world.spawnEntity(bolt);
         world.playSound(null, player.getX(), player.getY(), player.getZ(), ChronosSounds.PLASMA,
@@ -57,7 +57,7 @@ public class PlasmaBlasterItem extends Item {
         world.playSound(null, player.getX(), player.getY(), player.getZ(),
                 net.minecraft.sound.SoundEvents.BLOCK_BEACON_ACTIVATE,
                 SoundCategory.PLAYERS, 0.22f, 1.65f);
-        world.spawnParticles(net.minecraft.particle.ParticleTypes.ELECTRIC_SPARK,
+        ((net.minecraft.server.world.ServerWorld) world).spawnParticles(net.minecraft.particle.ParticleTypes.ELECTRIC_SPARK,
                 muzzle.x, muzzle.y, muzzle.z, 10, 0.08, 0.08, 0.08, 0.08);
         stack.damage(1, player, p -> p.sendToolBreakStatus(player.getActiveHand()));
         player.getItemCooldownManager().set(this, 7);
@@ -109,7 +109,7 @@ public class HeavyPulsatorItem extends Item {
         Vec3d look = player.getRotationVec(1.0f);
         Vec3d muzzle = player.getEyePos().add(look.multiply(0.62));
         bolt.setPosition(muzzle.x, muzzle.y, muzzle.z);
-        bolt.setVelocity(look.x, look.y, look.z, 2.15f + 0.25f * power, 0.12f);
+        bolt.setVelocity(player, player.getPitch(), player.getYaw(), 0.0f, 2.15f + 0.25f * power, 0.12f);
         bolt.damage = 14.0f * power;
         bolt.aoe = 3.5f;
         world.spawnEntity(bolt);
