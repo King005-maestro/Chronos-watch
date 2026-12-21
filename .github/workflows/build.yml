@@ -41,6 +41,189 @@ jobs:
           open(p2, "w").write(s2)
           '
 
+      - name: Apply Chronos 3.0.2 gameplay and visual fixes
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("src/main/java/com/chronos/watch")
+
+          (root / "client/LimpAnimator.java").write_text("""package com.chronos.watch.client;
+
+          import com.chronos.watch.AgeLogic;
+          import com.chronos.watch.AgeProfile;
+          import net.fabricmc.api.EnvType;
+          import net.fabricmc.api.Environment;
+          import net.minecraft.entity.LivingEntity;
+          import net.minecraft.util.math.MathHelper;
+
+          /** Smooth, species-scaled gait deterioration. Does not move model pivots. */
+          @Environment(EnvType.CLIENT)
+          public final class LimpAnimator {
+              public static float factor(LivingEntity entity) {
+                  AgeProfile profile = AgeProfile.of(entity);
+                  float age = AgeLogic.getAge(entity);
+                  if (age <= profile.limpStart) return 0.0f;
+                  float progress = (age - profile.limpStart) / Math.max(1.0f, profile.limpRange);
+                  return MathHelper.clamp(progress, 0.0f, 1.0f);
+              }
+              private LimpAnimator() {}
+          }
+          """)
+
+          (root / "mixin/client/BipedEntityModelMixin.java").write_text("""package com.chronos.watch.mixin.client;
+
+          import com.chronos.watch.client.LimpAnimator;
+          import net.minecraft.client.render.entity.model.BipedEntityModel;
+          import net.minecraft.entity.LivingEntity;
+          import net.minecraft.util.math.MathHelper;
+          import org.spongepowered.asm.mixin.Mixin;
+          import org.spongepowered.asm.mixin.injection.At;
+          import org.spongepowered.asm.mixin.injection.Inject;
+          import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+          /** Age-related limp layered over vanilla gait; only rotations are adjusted, never pivotY. */
+          @Mixin(BipedEntityModel.class)
+          public abstract class BipedEntityModelMixin {
+              @Inject(method = "setAngles(Lnet/minecraft/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
+              private void chronos$limp(LivingEntity entity, float limbAngle, float limbDistance, float animationProgress,
+                                        float headYaw, float headPitch, CallbackInfo ci) {
+                  float ageFactor = LimpAnimator.factor(entity);
+                  if (ageFactor <= 0.001f || entity.hasVehicle()) return;
+                  BipedEntityModel<?> model = (BipedEntityModel<?>) (Object) this;
+                  float moving = MathHelper.clamp(limbDistance, 0.0f, 1.0f);
+                  float gait = MathHelper.cos(limbAngle * 0.6662f);
+                  float opposite = MathHelper.cos(limbAngle * 0.6662f + (float) Math.PI);
+                  float strength = ageFactor * moving;
+                  model.leftLeg.pitch = model.leftLeg.pitch * (1.0f - 0.38f * ageFactor) + gait * 0.16f * strength;
+                  model.rightLeg.pitch += opposite * 0.08f * strength;
+                  model.leftArm.pitch *= 1.0f - 0.18f * ageFactor;
+                  model.rightArm.pitch *= 1.0f - 0.18f * ageFactor;
+                  model.leftArm.pitch += opposite * 0.07f * strength;
+                  model.rightArm.pitch += gait * 0.07f * strength;
+                  model.body.roll += MathHelper.sin(animationProgress * 0.08f) * 0.035f * ageFactor * moving;
+                  model.body.pitch += 0.035f * ageFactor * moving;
+              }
+          }
+          """)
+
+          watch = root / "client/render/WatchFirstPerson.java"
+          w = watch.read_text()
+          old = """        float bob = MathHelper.sin(time * 0.07f) * 0.004f;
+                  Vector3f sl = new Vector3f(-0.30f, -0.50f + bob - (1f - raise) * 0.95f, -0.55f);
+                  Quaternionf ql = new Quaternionf().rotateY(-18f * DEG).rotateX(-50f * DEG);"""
+          new = """        float walk = MathHelper.clamp((float) player.getVelocity().horizontalLength() * 5.0f, 0.0f, 1.0f);
+                  float stride = MathHelper.sin(time * 0.6662f) * walk;
+                  float bob = MathHelper.sin(time * 0.14f) * (0.0035f + 0.0045f * walk);
+                  float wristRoll = MathHelper.sin(time * 0.09f) * 1.4f * DEG + stride * 1.8f * DEG;
+                  Vector3f sl = new Vector3f(-0.30f + stride * 0.006f,
+                          -0.50f + bob - (1f - raise) * 0.95f, -0.55f + Math.abs(stride) * 0.004f);
+                  Quaternionf ql = new Quaternionf().rotateY((-18f + stride * 1.5f) * DEG)
+                          .rotateX((-50f + Math.abs(stride) * 1.2f) * DEG).rotateZ(wristRoll);"""
+          if old not in w:
+              raise SystemExit("WatchFirstPerson animation anchor not found")
+          watch.write_text(w.replace(old, new))
+
+          textures = root / "client/render/ProceduralTextures.java"
+          t = textures.read_text()
+          if 'public static final Identifier AGE_SPOTS' not in t:
+              t = t.replace('    public static final Identifier WRINKLES = id("wrinkles");',
+                            '    public static final Identifier WRINKLES = id("wrinkles");\\n    public static final Identifier AGE_SPOTS = id("age_spots");')
+              t = t.replace('        reg(tm, WRINKLES, ProceduralTextures::makeWrinkles);',
+                            '        reg(tm, WRINKLES, ProceduralTextures::makeWrinkles);\\n        reg(tm, AGE_SPOTS, ProceduralTextures::makeAgeSpots);')
+              anchor = '    private static NativeImage makeRust() {'
+              method = '''
+              /** Subtle age pigmentation: mottled freckles and fine sun-spots, generated at runtime. */
+              private static NativeImage makeAgeSpots() {
+                  final int s = 128;
+                  NativeImage img = blank(s, s);
+                  Random rnd = new Random(0xA63E5L);
+                  for (int i = 0; i < 250; i++) {
+                      int cx = rnd.nextInt(s), cy = rnd.nextInt(s), radius = 1 + rnd.nextInt(3);
+                      int alpha = 28 + rnd.nextInt(58);
+                      int red = 112 + rnd.nextInt(48), green = 76 + rnd.nextInt(34), blue = 54 + rnd.nextInt(24);
+                      for (int dy = -radius; dy <= radius; dy++) for (int dx = -radius; dx <= radius; dx++) {
+                          float d = (dx * dx + dy * dy) / (float) (radius * radius + 1);
+                          if (d <= 1.0f) put(img, cx + dx, cy + dy,
+                                  abgr(red, green, blue, Math.max(0, (int) (alpha * (1.0f - d * 0.55f))));
+                      }
+                  }
+                  for (int i = 0; i < 90; i++) {
+                      int x = rnd.nextInt(s), y = rnd.nextInt(s), len = 3 + rnd.nextInt(7);
+                      int drift = rnd.nextBoolean() ? 1 : -1;
+                      for (int k = 0; k < len; k++)
+                          put(img, x + k, y + (int) (Math.sin(k * 0.65) * drift), abgr(74, 54, 45, 70));
+                  }
+                  return img;
+              }
+
+          '''
+              if anchor not in t: raise SystemExit("ProceduralTextures insertion anchor not found")
+              t = t.replace(anchor, method + anchor)
+          textures.write_text(t)
+
+          overlay = root / "client/render/AgeOverlayFeatureRenderer.java"
+          overlay.write_text("""package com.chronos.watch.client.render;
+
+          import com.chronos.watch.AgeLogic;
+          import com.chronos.watch.AgeProfile;
+          import net.fabricmc.api.EnvType;
+          import net.fabricmc.api.Environment;
+          import net.minecraft.client.render.RenderLayer;
+          import net.minecraft.client.render.VertexConsumer;
+          import net.minecraft.client.render.VertexConsumerProvider;
+          import net.minecraft.client.render.entity.LivingEntityRenderer;
+          import net.minecraft.client.render.entity.feature.FeatureRenderer;
+          import net.minecraft.client.render.entity.feature.FeatureRendererContext;
+          import net.minecraft.client.render.entity.model.EntityModel;
+          import net.minecraft.client.util.math.MatrixStack;
+          import net.minecraft.entity.LivingEntity;
+          import net.minecraft.entity.mob.WardenEntity;
+          import net.minecraft.entity.mob.ZombieEntity;
+          import net.minecraft.util.Identifier;
+          import net.minecraft.util.math.MathHelper;
+
+          /** Species-specific procedural overlays for visible, progressive aging. */
+          @Environment(EnvType.CLIENT)
+          public class AgeOverlayFeatureRenderer<T extends LivingEntity, M extends EntityModel<T>> extends FeatureRenderer<T, M> {
+              public AgeOverlayFeatureRenderer(FeatureRendererContext<T, M> context) { super(context); }
+              private void layer(MatrixStack matrices, VertexConsumerProvider providers, int light, T entity,
+                                 Identifier texture, float opacity) {
+                  if (opacity <= 0.01f) return;
+                  VertexConsumer consumer = providers.getBuffer(RenderLayer.getEntityTranslucent(texture));
+                  this.getContextModel().render(matrices, consumer, light,
+                          LivingEntityRenderer.getOverlay(entity, 0.0f), 1f, 1f, 1f, MathHelper.clamp(opacity, 0f, 1f));
+              }
+              @Override
+              public void render(MatrixStack matrices, VertexConsumerProvider providers, int light, T entity,
+                                 float limbAngle, float limbDistance, float tickDelta, float animationProgress,
+                                 float headYaw, float headPitch) {
+                  if (entity.isInvisible() || AgeLogic.isUnmodified(entity)) return;
+                  float decay = AgeLogic.decay(entity, AgeLogic.getAge(entity));
+                  if (decay <= 0f) return;
+                  ProceduralTextures.ensure();
+                  float strength = MathHelper.clamp(decay / 0.9375f, 0f, 1f);
+                  AgeProfile profile = AgeProfile.of(entity);
+                  if (entity instanceof WardenEntity) {
+                      layer(matrices, providers, light, entity, ProceduralTextures.ROT, decay * 0.9f);
+                  } else if (profile == AgeProfile.ENDER || profile == AgeProfile.WITHER || profile == AgeProfile.DRAGON) {
+                      layer(matrices, providers, light, entity, ProceduralTextures.CRACKS, decay * 0.9f);
+                      layer(matrices, providers, light, entity, ProceduralTextures.ASH, decay * 0.55f);
+                  } else if (entity instanceof ZombieEntity) {
+                      layer(matrices, providers, light, entity, ProceduralTextures.DECAY, strength * 0.9f);
+                      layer(matrices, providers, light, entity, ProceduralTextures.CRACKS, strength * 0.16f);
+                  } else if (AgeLogic.isMechanical(entity)) {
+                      layer(matrices, providers, light, entity, ProceduralTextures.RUST, strength * 0.9f);
+                      layer(matrices, providers, light, entity, ProceduralTextures.CRACKS, strength * 0.12f);
+                  } else {
+                      layer(matrices, providers, light, entity, ProceduralTextures.WRINKLES, strength * 0.68f);
+                      layer(matrices, providers, light, entity, ProceduralTextures.AGE_SPOTS, strength * 0.62f);
+                  }
+              }
+          }
+          """)
+          print("Applied 3.0.2 gait, wrist animation and age-texture improvements.")
+          PY
+
       - name: Upload normalized source
         uses: actions/upload-artifact@v4
         with:
