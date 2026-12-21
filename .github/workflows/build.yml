@@ -160,6 +160,12 @@ jobs:
               if anchor not in t: raise SystemExit("ProceduralTextures insertion anchor not found")
               t = t.replace(anchor, method + anchor)
           textures.write_text(t)
+          # Repair escaped newline literals and close the nested texture-color call.
+          t = textures.read_text()
+          t = t.replace(r'\n    public static final Identifier AGE_SPOTS', '\n    public static final Identifier AGE_SPOTS')
+          t = t.replace(r'\n        reg(tm, AGE_SPOTS, ProceduralTextures::makeAgeSpots);', '\n        reg(tm, AGE_SPOTS, ProceduralTextures::makeAgeSpots);')
+          t = t.replace('0.55f))));', '0.55f)))));')
+          textures.write_text(t)
 
           overlay = root / "client/render/AgeOverlayFeatureRenderer.java"
           overlay.write_text("""package com.chronos.watch.client.render;
