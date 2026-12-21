@@ -29,7 +29,7 @@ public class PlasmaBlasterItem extends Item {
     public PlasmaBlasterItem(Settings settings) { super(settings); }
 
     @Override public int getMaxUseTime(ItemStack stack) { return 72000; }
-    @Override public UseAction getUseAction(ItemStack stack) { return UseAction.BOW; }
+    @Override public UseAction getUseAction(ItemStack stack) { return UseAction.NONE; }
 
     @Override
     public TypedActionResult<ItemStack> use(World world, PlayerEntity player, Hand hand) {
@@ -90,7 +90,7 @@ public class HeavyPulsatorItem extends Item {
     public HeavyPulsatorItem(Settings settings) { super(settings); }
 
     @Override public int getMaxUseTime(ItemStack stack) { return 72000; }
-    @Override public UseAction getUseAction(ItemStack stack) { return UseAction.BOW; }
+    @Override public UseAction getUseAction(ItemStack stack) { return UseAction.NONE; }
 
     @Override
     public TypedActionResult<ItemStack> use(World world, PlayerEntity player, Hand hand) {
@@ -158,7 +158,7 @@ public abstract class GameRendererMixin {
 }
 """)
 
-# Remove the previous matrix push/pop hack. UseAction.BOW gives vanilla's supported
+# Remove the previous matrix push/pop hack. UseAction.NONE gives vanilla's supported
 # square-arm aiming pose and avoids leaving the matrix stack unbalanced.
 held = base / "mixin/client/HeldItemRendererMixin.java"
 s = held.read_text()
