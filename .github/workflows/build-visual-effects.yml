@@ -1,0 +1,170 @@
+name: Build Chronos visual effects patch
+
+on:
+  push:
+    branches: [ "build/chronos-visual-effects" ]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download last verified Chronos source
+        uses: actions/download-artifact@v4
+        with:
+          name: chronos-watch-v3.0.2-source
+          run-id: 50786358779
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          path: project
+
+      - name: Apply cosmetic projectile presentation only
+        working-directory: project
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("src/main/java/com/chronos/watch/robot/PlasmaBoltEntity.java")
+          s = p.read_text()
+
+          old_tick = """        this.setPosition(this.getX() + v.x, this.getY() + v.y, this.getZ() + v.z);
+                  if (this.getWorld().isClient) {
+                      this.getWorld().addParticle(ParticleTypes.SOUL_FIRE_FLAME, this.getX(), this.getY(), this.getZ(), 0, 0, 0);
+                      this.getWorld().addParticle(ParticleTypes.ELECTRIC_SPARK, this.getX(), this.getY(), this.getZ(), 0, 0, 0);
+                  } else if (this.age > 100) {"""
+          new_tick = """        Vec3d previous = this.getPos();
+                  Vec3d next = previous.add(v);
+                  this.setPosition(next);
+                  if (this.getWorld().isClient) {
+                      // Cosmetic interpolation only: a continuous-looking energy trail.
+                      for (int i = 0; i <= 4; i++) {
+                          Vec3d point = previous.lerp(next, i / 4.0);
+                          this.getWorld().addParticle(ParticleTypes.SOUL_FIRE_FLAME,
+                                  point.x, point.y, point.z, 0.0, 0.0, 0.0);
+                          if ((i & 1) == 0) {
+                              this.getWorld().addParticle(ParticleTypes.ELECTRIC_SPARK,
+                                      point.x, point.y, point.z, 0.0, 0.006, 0.0);
+                          }
+                      }
+                      this.getWorld().addParticle(ParticleTypes.END_ROD,
+                              next.x, next.y, next.z, 0.0, 0.0, 0.0);
+                  } else if (this.age > 100) {"""
+          if old_tick not in s:
+              raise SystemExit("Expected tick block was not found; refusing to guess.")
+          s = s.replace(old_tick, new_tick, 1)
+
+          marker = "    @Override\n    protected void onCollision(HitResult hit) {"
+          helpers = """    /** Decorative ground-plane ring; it does not alter blocks or entity state. */
+              private void spawnImpactRing(ServerWorld world, Vec3d center, double radius, int points) {
+                  for (int i = 0; i < points; i++) {
+                      double angle = (Math.PI * 2.0 * i) / points;
+                      double x = center.x + Math.cos(angle) * radius;
+                      double z = center.z + Math.sin(angle) * radius;
+                      world.spawnParticles(ParticleTypes.ELECTRIC_SPARK, x, center.y + 0.08, z,
+                              1, 0.015, 0.025, 0.015, 0.015);
+                      if ((i % 3) == 0) {
+                          world.spawnParticles(ParticleTypes.END_ROD, x, center.y + 0.12, z,
+                                  1, 0.01, 0.035, 0.01, 0.005);
+                      }
+                  }
+              }
+
+              private void impactParticles(ServerWorld world, Vec3d p, boolean heavy) {
+                  if (heavy) {
+                      world.spawnParticles(ParticleTypes.EXPLOSION, p.x, p.y, p.z, 2, 0.25, 0.2, 0.25, 0.0);
+                      world.spawnParticles(ParticleTypes.CLOUD, p.x, p.y, p.z, 42, 1.1, 0.55, 1.1, 0.08);
+                      world.spawnParticles(ParticleTypes.SOUL_FIRE_FLAME, p.x, p.y, p.z, 34, 1.0, 0.45, 1.0, 0.04);
+                      world.spawnParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z, 28, 1.0, 0.55, 1.0, 0.16);
+                      world.spawnParticles(ParticleTypes.END_ROD, p.x, p.y, p.z, 16, 0.75, 0.45, 0.75, 0.08);
+                      spawnImpactRing(world, p, 2.9, 32);
+                      spawnImpactRing(world, p, 1.65, 20);
+                  } else {
+                      world.spawnParticles(ParticleTypes.FLAME, p.x, p.y, p.z, 14, 0.45, 0.35, 0.45, 0.035);
+                      world.spawnParticles(ParticleTypes.SMOKE, p.x, p.y, p.z, 12, 0.4, 0.3, 0.4, 0.025);
+                      world.spawnParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z, 18, 0.4, 0.35, 0.4, 0.12);
+                      world.spawnParticles(ParticleTypes.SOUL_FIRE_FLAME, p.x, p.y, p.z, 10, 0.35, 0.3, 0.35, 0.025);
+                      spawnImpactRing(world, p, 1.05, 18);
+                  }
+              }
+
+          """
+          if marker not in s:
+              raise SystemExit("Collision insertion point not found.")
+          s = s.replace(marker, helpers + marker, 1)
+
+          start = s.index("    @Override\n    protected void onCollision(HitResult hit) {")
+          end = s.index("\n    }", start) + len("\n    }")
+          new_collision = """    @Override
+              protected void onCollision(HitResult hit) {
+                  if (this.getWorld().isClient) {
+                      return;
+                  }
+                  ServerWorld sw = (ServerWorld) this.getWorld();
+                  Vec3d p = hit.getPos();
+                  boolean heavy = aoe > 0f;
+                  if (heavy) {
+                      Box box = new Box(p.x - aoe, p.y - aoe, p.z - aoe, p.x + aoe, p.y + aoe, p.z + aoe);
+                      for (LivingEntity le : sw.getEntitiesByClass(LivingEntity.class, box, e -> e != this.getOwner())) {
+                          if (le instanceof RobotEntity && this.getOwner() instanceof RobotEntity) {
+                              continue;
+                          }
+                          double d = Math.sqrt(le.squaredDistanceTo(p));
+                          float f = (float) Math.max(0.35, 1.0 - d / aoe);
+                          le.damage(source(), damage * f);
+                          le.takeKnockback(0.8 * f, p.x - le.getX(), p.z - le.getZ());
+                      }
+                  } else if (hit instanceof EntityHitResult ehr && ehr.getEntity() instanceof LivingEntity le) {
+                      le.damage(source(), damage);
+                  }
+
+                  // Cosmetic impact visuals and audio; gameplay values above remain untouched.
+                  impactParticles(sw, p, heavy);
+                  sw.playSound(null, p.x, p.y, p.z, heavy ? ChronosSounds.SHOCK : ChronosSounds.FLAME,
+                          SoundCategory.NEUTRAL, heavy ? 1.0f : 0.7f, heavy ? 0.72f : 1.35f);
+                  sw.playSound(null, p.x, p.y, p.z, heavy ? ChronosSounds.RAILGUN : ChronosSounds.LASER,
+                          SoundCategory.NEUTRAL, heavy ? 0.28f : 0.32f, heavy ? 0.88f : 1.72f);
+                  this.discard();
+              }"""
+          s = s[:start] + new_collision + s[end:]
+          p.write_text(s)
+          print("Applied cosmetic trail, impact particles, rings, and sound layers.")
+          PY
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle 8.5
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.5'
+
+      - name: Build mod jar
+        working-directory: project
+        run: gradle build --no-daemon --stacktrace
+
+      - name: Upload mod JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronos-watch-visual-effects-jar
+          path: project/build/libs/*.jar
+          if-no-files-found: error
+
+      - name: Upload patched source
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronos-watch-visual-effects-source
+          path: |
+            project/src/
+            project/build.gradle
+            project/gradle.properties
+            project/settings.gradle
+          if-no-files-found: error
