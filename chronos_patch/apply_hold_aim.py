@@ -34,7 +34,8 @@ public class PlasmaBlasterItem extends Item {
     @Override
     public TypedActionResult<ItemStack> use(World world, PlayerEntity player, Hand hand) {
         ItemStack stack = player.getStackInHand(hand);
-        if (!player.getItemCooldownManager().isCoolingDown(this)) player.setCurrentHand(hand);
+        if (player.getItemCooldownManager().isCoolingDown(this)) return TypedActionResult.fail(stack);
+        player.setCurrentHand(hand);
         return TypedActionResult.consume(stack);
     }
 
